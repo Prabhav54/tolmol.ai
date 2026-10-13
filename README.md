@@ -4,7 +4,9 @@
 [![FastAPI](https://img.shields.io/badge/FastAPI-0.115+-009688.svg?logo=fastapi)](https://fastapi.tiangolo.com/)
 [![Supabase](https://img.shields.io/badge/Supabase-pgvector-3ECF8E.svg?logo=supabase)](https://supabase.com/)
 [![Gemini](https://img.shields.io/badge/Google-Gemini-4285F4.svg?logo=google)](https://ai.google.dev/)
-[![Vercel](https://img.shields.io/badge/Deployed_on-Vercel-000000.svg?logo=vercel)](https://vercel.com/)
+[![Vercel](https://img.shields.io/badge/Deployed_on-Vercel-000000.svg?logo=vercel)](https://tolmol-ai.vercel.app)
+
+### 🌐 Live demo: **[tolmol-ai.vercel.app](https://tolmol-ai.vercel.app)** · API docs: [tolmol-ai.vercel.app/api/docs](https://tolmol-ai.vercel.app/api/docs)
 
 > **tolmol.ai** compares a product's price across Indian stores. Paste a link from Amazon, Flipkart, Croma or any other store, type what you want (in English or Hinglish), or upload a photo. tolmol.ai finds the same model on other stores, records a daily price history, gives a buy-or-wait verdict and answers questions about the product's price, specs and reviews from facts it has stored.
 
@@ -69,7 +71,7 @@ tolmol.ai/
 
 ## 🔌 API
 
-Interactive docs: `/api/docs`. Send `X-API-Key` for higher limits.
+Interactive docs: [`/api/docs`](https://tolmol-ai.vercel.app/api/docs). Base URL: `https://tolmol-ai.vercel.app`. Send `X-API-Key` for higher limits.
 
 | Method | Path | Purpose |
 |---|---|---|
@@ -110,11 +112,13 @@ No Supabase yet? `docker compose up -d` starts pgvector on `localhost:5433`, whi
 
 ## 🚀 Deploying to Vercel
 
+The production app runs at **https://tolmol-ai.vercel.app** and redeploys automatically on every push to `main`. To deploy your own copy:
+
 1. Import the GitHub repo in Vercel (framework preset: **Other**). `public/` is served by the CDN; `/api/*` is rewritten to the Python function `api/index.py`, pinned to `bom1` (Mumbai) next to a Supabase `ap-south-1` database.
-2. Set environment variables: `DATABASE_URL` (Supabase **transaction pooler**, port 6543), `GOOGLE_API_KEY`, `AUTO_INIT_DB=false`, `ADMIN_TOKEN`, `CRON_SECRET`, `PUBLIC_BASE_URL`, and optionally `RESEND_API_KEY`, `HUGGINGFACE_API_TOKEN`, `LLM_PROVIDER`.
+2. Set environment variables: `DATABASE_URL` (Supabase **transaction pooler**, port 6543), `GOOGLE_API_KEY`, `AUTO_INIT_DB=false`, `ADMIN_TOKEN`, `CRON_SECRET`, `PUBLIC_BASE_URL`, and optionally `RESEND_API_KEY`, `HUGGINGFACE_API_TOKEN`, `LLM_PROVIDER`, `GEMINI_CHAT_MODEL`, `GEMINI_SEARCH_MODEL`.
 3. One-time setup from the deployed app:
    ```bash
-   curl -X POST https://<your-app>.vercel.app/api/admin/setup -H "X-Admin-Token: $ADMIN_TOKEN"
+   curl -X POST https://tolmol-ai.vercel.app/api/admin/setup -H "X-Admin-Token: $ADMIN_TOKEN"
    ```
 4. The cron in `vercel.json` calls `/api/cron/refresh` daily at 07:00 IST and re-checks the `CRON_BATCH` least recently compared products.
 
@@ -124,7 +128,7 @@ No Supabase yet? `docker compose up -d` starts pgvector on `localhost:5433`, whi
 
 * **Backend:** FastAPI, Uvicorn, Pydantic
 * **Database:** Supabase PostgreSQL, pgvector (HNSW), Postgres full-text search (GIN), SQLAlchemy, psycopg2
-* **AI:** Google Gemini (`gemini-2.5-flash` with Google Search grounding and vision, `gemini-embedding-001`), LLaMA-3 via Hugging Face Inference
+* **AI:** Google Gemini (`gemini-2.5-flash` by default, with Google Search grounding and vision; Gemini 3.x models such as `gemini-3.5-flash-lite` are supported via `GEMINI_CHAT_MODEL` / `GEMINI_SEARCH_MODEL`), `gemini-embedding-001` embeddings, LLaMA-3 via Hugging Face Inference
 * **Scraping:** HTTPX, BeautifulSoup4
 * **Frontend:** Plain HTML/CSS/JS, Chart.js
 * **Email:** Resend
