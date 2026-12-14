@@ -14,6 +14,10 @@ class ProviderError(TolmolError):
     """An AI provider (Gemini / Hugging Face) failed or is not configured."""
 
 
+class ProviderBusy(ProviderError):
+    """Every AI model we can use has run out of quota for now."""
+
+
 class DatabaseUnavailable(TolmolError):
     """PostgreSQL is unreachable or has an incompatible schema."""
 

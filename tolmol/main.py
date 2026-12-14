@@ -14,6 +14,7 @@ from tolmol.errors import (
     DatabaseUnavailable,
     NotFound,
     ProductNotIdentified,
+    ProviderBusy,
     ProviderError,
     RateLimited,
     ScrapingError,
@@ -57,6 +58,7 @@ ERROR_STATUS = {
     NotFound: 404,
     RateLimited: 429,
     InvalidApiKey: 401,
+    ProviderBusy: 503,
     ProviderError: 502,
 }
 

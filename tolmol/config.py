@@ -31,6 +31,9 @@ class Settings(BaseSettings):
     GEMINI_CHAT_MODEL: str = "gemini-2.5-flash"
     # Model used with Google Search grounding to find listings, specs and reviews.
     GEMINI_SEARCH_MODEL: str = "gemini-2.5-flash"
+    # Tried in order when a model's quota is used up (429) or it has been retired (404).
+    # Each model has its own free-tier quota.
+    GEMINI_FALLBACK_MODELS: str = "gemini-3.5-flash-lite,gemini-3.1-flash-lite,gemini-3.5-flash"
     HF_CHAT_MODEL: str = "meta-llama/Meta-Llama-3-8B-Instruct"
     GEMINI_EMBEDDING_MODEL: str = "gemini-embedding-001"
     EMBEDDING_DIM: int = 768

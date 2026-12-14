@@ -5,48 +5,73 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>tolmol.ai — compare prices across Indian stores</title>
   <meta name="description" content="Paste a product link, type a name or upload a photo. tolmol.ai compares the price across Indian stores, tracks its history and answers questions about specs and reviews.">
-  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><path d='M4 6h14l10 10-12 12L4 16z' fill='%23F2B705'/><circle cx='10' cy='12' r='2.5' fill='%231B1F3B'/></svg>">
+  <meta name="theme-color" content="#0C120E">
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='9' fill='%230C120E'/><path d='M7 9h10l8 8-8 8-10-10z' fill='%23FF6A3D'/><circle cx='12' cy='13' r='2' fill='%23F4EDE0'/></svg>">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700;12..96,800&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,500;0,9..144,600;0,9..144,700;1,9..144,500;1,9..144,600&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="/styles.css">
 </head>
 <body>
+  <div class="backdrop" aria-hidden="true">
+    <span class="orb orb-a"></span><span class="orb orb-b"></span><span class="orb orb-c"></span>
+    <span class="grain"></span>
+  </div>
+
   <header class="topbar">
     <a class="wordmark" href="/" aria-label="tolmol.ai home">
-      <svg viewBox="0 0 32 32" aria-hidden="true"><path d="M4 6h14l10 10-12 12L4 16z"/><circle cx="10" cy="12" r="2.5"/></svg>
-      tolmol<span>.ai</span>
+      <svg viewBox="0 0 32 32" aria-hidden="true"><path d="M7 9h10l8 8-8 8-10-10z"/><circle cx="12" cy="13" r="2"/></svg>
+      <span>tolmol<em>.ai</em></span>
     </a>
+    <nav class="topnav" aria-label="Sections">
+      <a href="/#how">How it works</a>
+      <a href="/api/docs">API</a>
+    </nav>
     <span class="health" id="health" title="Backend status">Connecting…</span>
   </header>
 
   <main>
     <!-- HOME: one box for links, names (English or Hinglish) and photos -->
     <section id="view-home" aria-labelledby="home-title">
-      <h1 id="home-title" class="hero-title">Kitne ka hai, aur kahan sasta?</h1>
-      <p class="lede">Paste a product link, type what you're looking for, or upload a photo. We find the same product on other Indian stores, track the price every day and tell you whether to buy now or wait.</p>
+      <div class="hero">
+        <p class="eyebrow reveal-up" style="--d:0ms"><span class="pulse-dot" aria-hidden="true"></span>12 Indian stores · checked every day</p>
+        <h1 id="home-title" class="hero-title">
+          <span class="line"><span class="word" style="--d:80ms">Kitne</span> <span class="word" style="--d:160ms">ka</span> <span class="word" style="--d:240ms">hai,</span></span>
+          <span class="line"><span class="word" style="--d:320ms">aur</span> <span class="word" style="--d:400ms">kahan</span>
+            <span class="word accent" style="--d:480ms">sasta?<svg class="squiggle" viewBox="0 0 220 24" preserveAspectRatio="none" aria-hidden="true"><path d="M4 16 C 40 4, 70 22, 110 12 S 180 4, 216 14"/></svg></span></span>
+        </h1>
+        <p class="lede reveal-up" style="--d:600ms">Paste a product link, type what you want in English or Hinglish, or snap a photo. We find the same product across Indian stores, track its price daily and tell you whether to buy now or wait.</p>
 
-      <form id="search-form" class="searchbox" role="search">
-        <label for="q" class="sr-only">Product link or name</label>
-        <input id="q" type="text" autocomplete="off" required minlength="2" maxlength="2000"
-               placeholder="https://www.amazon.in/dp/…  or  joote 2000 ke andar">
-        <label class="photo-btn" title="Search by photo">
-          <span class="sr-only">Search by photo</span>
-          <input id="photo" type="file" accept="image/jpeg,image/png,image/webp" class="sr-only">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg>
-        </label>
-        <button type="submit" class="btn btn-primary" id="go">Compare</button>
-      </form>
+        <form id="search-form" class="searchbox reveal-up" style="--d:720ms" role="search">
+          <span class="search-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+          </span>
+          <label for="q" class="sr-only">Product link or name</label>
+          <input id="q" type="text" autocomplete="off" required minlength="2" maxlength="2000"
+                 placeholder="Paste an Amazon / Flipkart link, or try “joote 2000 ke andar”">
+          <label class="photo-btn" title="Search by photo">
+            <span class="sr-only">Search by photo</span>
+            <input id="photo" type="file" accept="image/jpeg,image/png,image/webp" class="sr-only">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg>
+          </label>
+          <button type="submit" class="btn btn-primary" id="go">Search</button>
+        </form>
 
-      <div class="examples" id="examples" aria-label="Example searches">
-        <button type="button">iphone 15 128gb</button>
-        <button type="button">sony wh-1000xm5</button>
-        <button type="button">joote 2000 ke andar</button>
-        <button type="button">best mixer grinder under 4000</button>
+        <div class="examples reveal-up" style="--d:840ms" id="examples" aria-label="Example searches">
+          <span class="examples-label">Try</span>
+          <button type="button">iphone 15 128gb</button>
+          <button type="button">sony wh-1000xm5</button>
+          <button type="button">joote 2000 ke andar</button>
+          <button type="button">best mixer grinder under 4000</button>
+        </div>
       </div>
 
-      <div id="status" class="status" role="status" hidden><span class="spinner" aria-hidden="true"></span><span id="status-text"></span></div>
-      <p id="error" class="error" role="alert" hidden></p>
+      <div id="status" class="status" role="status" hidden>
+        <div class="status-head"><span class="spinner" aria-hidden="true"></span><span id="status-text"></span></div>
+        <ol class="status-steps" id="status-steps"></ol>
+        <div class="skeleton-row" aria-hidden="true"><span></span><span></span><span></span></div>
+      </div>
+      <div id="error" class="error" role="alert" hidden></div>
 
       <div id="candidates" hidden>
         <h2 class="section-title">Which one did you mean?</h2>
@@ -54,10 +79,41 @@
         <div id="candidate-grid" class="grid"></div>
       </div>
 
+      <div class="marquee" aria-label="Stores we compare">
+        <div class="marquee-track">
+          <span>Amazon</span><span>Flipkart</span><span>Croma</span><span>Reliance Digital</span><span>Vijay Sales</span><span>Tata CLiQ</span><span>JioMart</span><span>Myntra</span><span>AJIO</span><span>Nykaa</span><span>Meesho</span><span>Snapdeal</span>
+          <span aria-hidden="true">Amazon</span><span aria-hidden="true">Flipkart</span><span aria-hidden="true">Croma</span><span aria-hidden="true">Reliance Digital</span><span aria-hidden="true">Vijay Sales</span><span aria-hidden="true">Tata CLiQ</span><span aria-hidden="true">JioMart</span><span aria-hidden="true">Myntra</span><span aria-hidden="true">AJIO</span><span aria-hidden="true">Nykaa</span><span aria-hidden="true">Meesho</span><span aria-hidden="true">Snapdeal</span>
+        </div>
+      </div>
+
       <div id="recent" hidden>
-        <h2 class="section-title">Recently compared</h2>
+        <div class="section-head">
+          <h2 class="section-title">Recently compared</h2>
+          <span class="section-note">Fresh from other shoppers</span>
+        </div>
         <div id="recent-grid" class="grid"></div>
       </div>
+
+      <section id="how" class="how" aria-labelledby="how-title">
+        <h2 id="how-title" class="section-title">Smart shopping, <em>sorted.</em></h2>
+        <div class="how-grid">
+          <article class="how-card reveal" style="--d:0ms">
+            <span class="how-num">01</span>
+            <h3>Drop anything in</h3>
+            <p>A store link, a product name, a Hinglish wish like “phone 20k ke andar”, or a photo of the thing itself.</p>
+          </article>
+          <article class="how-card reveal" style="--d:120ms">
+            <span class="how-num">02</span>
+            <h3>We hunt every store</h3>
+            <p>The exact model and variant, matched across Amazon, Flipkart, Croma and nine more, with working links.</p>
+          </article>
+          <article class="how-card reveal" style="--d:240ms">
+            <span class="how-num">03</span>
+            <h3>Buy now or wait?</h3>
+            <p>Daily price history, a clear verdict, drop alerts by email, and an AI that has read the specs and reviews.</p>
+          </article>
+        </div>
+      </section>
     </section>
 
     <!-- PRODUCT -->
@@ -65,8 +121,9 @@
   </main>
 
   <footer class="footer">
-    <span>tolmol.ai · prices are checked daily and may change at the store</span>
-    <a href="/api/docs">API</a>
+    <span class="footer-mark">tolmol<em>.ai</em></span>
+    <span class="footer-note">Prices are checked daily and may change at the store.</span>
+    <a href="/api/docs">API docs</a>
   </footer>
 
   <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js" defer></script>

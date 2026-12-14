@@ -39,27 +39,102 @@ async function api(path, options = {}) {
   return data;
 }
 
+const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
 let statusTimer = null;
 function showStatus(messages) {
   clearInterval(statusTimer);
+  const steps = $("status-steps");
   if (!messages) {
     els.status.hidden = true;
+    steps.innerHTML = "";
     return;
   }
   let i = 0;
-  els.statusText.textContent = messages[0];
+  const paint = () => {
+    els.statusText.textContent = messages[i];
+    steps.innerHTML = messages.length > 1
+      ? messages.slice(0, i).map((m) => `<li class="done">${esc(m)}</li>`).join("")
+      : "";
+  };
+  paint();
   els.status.hidden = false;
   if (messages.length > 1) {
     statusTimer = setInterval(() => {
-      i = Math.min(i + 1, messages.length - 1);
-      els.statusText.textContent = messages[i];
+      if (i >= messages.length - 1) return clearInterval(statusTimer);
+      i += 1;
+      paint();
     }, 4500);
   }
 }
 
+// The last action, so the error card can offer "Try again".
+let lastAction = null;
+
+function friendlyError(message) {
+  const text = String(message || "");
+  if (/lot of requests|RESOURCE_EXHAUSTED|quota|HTTP 429|HTTP 503/i.test(text)) {
+    return { title: "We're a little busy", body: "Lots of people are comparing prices right now. Give it a minute and try again." };
+  }
+  if (/couldn't reach|connection/i.test(text)) return { title: "You seem to be offline", body: text };
+  if (/hiccup|HTTP 5\d\d/i.test(text)) return { title: "Something went wrong on our side", body: "Our AI had a hiccup. Trying again usually fixes it." };
+  return { title: "We couldn't do that", body: text };
+}
+
 function showError(message) {
-  els.error.textContent = message || "";
-  els.error.hidden = !message;
+  if (!message) {
+    els.error.hidden = true;
+    els.error.innerHTML = "";
+    return;
+  }
+  const { title, body } = friendlyError(message);
+  els.error.innerHTML = `
+    <span class="error-icon" aria-hidden="true">!</span>
+    <div><p class="error-title">${esc(title)}</p><p class="error-body">${esc(body)}</p></div>
+    ${lastAction ? `<button type="button" class="btn btn-ghost" id="retry">Try again</button>` : ""}`;
+  els.error.hidden = false;
+  const retry = $("retry");
+  if (retry) retry.addEventListener("click", () => lastAction && lastAction());
+}
+
+// Cards: staggered entry and a glow that follows the pointer.
+function decorateCard(card, index) {
+  card.style.setProperty("--d", `${Math.min(index, 8) * 70}ms`);
+  card.addEventListener("pointermove", (event) => {
+    const r = card.getBoundingClientRect();
+    card.style.setProperty("--mx", `${event.clientX - r.left}px`);
+    card.style.setProperty("--my", `${event.clientY - r.top}px`);
+  });
+}
+
+function cardImage(p) {
+  return safeUrl(p.image_url)
+    ? `<img src="${esc(p.image_url)}" alt="" loading="lazy">`
+    : `<span class="card-ph" aria-hidden="true">${initial(p.title)}</span>`;
+}
+
+// Scroll-reveal for elements marked .reveal
+const revealer = "IntersectionObserver" in window
+  ? new IntersectionObserver((entries) => entries.forEach((e) => {
+      if (e.isIntersecting) { e.target.classList.add("in"); revealer.unobserve(e.target); }
+    }), { threshold: 0.15 })
+  : null;
+function observeReveals(root = document) {
+  root.querySelectorAll(".reveal:not(.in)").forEach((el) => (revealer ? revealer.observe(el) : el.classList.add("in")));
+}
+
+function countUp(el, target) {
+  if (reduceMotion || !target) { el.textContent = money(target); return; }
+  const start = performance.now();
+  const duration = 1100;
+  const from = target * 0.6;
+  const tick = (now) => {
+    const t = Math.min((now - start) / duration, 1);
+    const eased = 1 - Math.pow(1 - t, 4);
+    el.textContent = money(from + (target - from) * eased);
+    if (t < 1) requestAnimationFrame(tick);
+  };
+  requestAnimationFrame(tick);
 }
 
 function setBusy(busy) {
@@ -101,6 +176,7 @@ function showProduct(view, push = true) {
 }
 
 async function openProduct(id, push = true) {
+  lastAction = () => openProduct(id, push);
   els.home.hidden = false;
   els.product.hidden = true;
   showError("");
@@ -123,6 +199,7 @@ window.addEventListener("popstate", () => {
 // ---------- home: compare / search / photo ----------
 async function runCompare(body) {
   if (state.busy) return;
+  lastAction = () => runCompare(body);
   setBusy(true);
   showError("");
   els.candidates.hidden = true;
@@ -140,16 +217,17 @@ async function runCompare(body) {
 function showCandidates(result) {
   els.interpretation.innerHTML = result.interpretation ? `We understood: <b>${esc(result.interpretation)}</b>` : "";
   els.candidateGrid.innerHTML = "";
-  result.products.forEach((p) => {
+  result.products.forEach((p, index) => {
     const card = document.createElement("button");
     card.type = "button";
     card.className = "card";
     const meta = [p.brand, p.variant, p.category].filter(Boolean).map(esc).join(" · ");
     card.innerHTML = `
-      ${safeUrl(p.image_url) ? `<img src="${esc(p.image_url)}" alt="" loading="lazy">` : ""}
+      ${cardImage(p)}
       <span class="card-title">${esc(p.title)}</span>
       ${meta ? `<span class="card-meta">${meta}</span>` : ""}
-      <span class="card-price">${p.approx_price ? "about " + money(p.approx_price) : "Compare prices →"}</span>`;
+      <span class="card-price"><span>${p.approx_price ? "~" + money(p.approx_price) : "Compare"}</span><span class="arrow" aria-hidden="true">→</span></span>`;
+    decorateCard(card, index);
     card.addEventListener("click", () => runCompare({ product: p }));
     els.candidateGrid.appendChild(card);
   });
@@ -159,6 +237,7 @@ function showCandidates(result) {
 
 async function runSearch(query) {
   if (state.busy) return;
+  lastAction = () => runSearch(query);
   setBusy(true);
   showError("");
   els.candidates.hidden = true;
@@ -197,6 +276,7 @@ els.photo.addEventListener("change", async () => {
   const file = els.photo.files && els.photo.files[0];
   els.photo.value = "";
   if (!file || state.busy) return;
+  lastAction = null;
   if (!["image/jpeg", "image/png", "image/webp"].includes(file.type)) {
     showError("Upload a JPEG, PNG or WebP image.");
     return;
@@ -229,15 +309,16 @@ async function loadRecent() {
   try {
     const { items } = await api("/api/products/recent");
     els.recentGrid.innerHTML = "";
-    items.forEach((p) => {
+    items.forEach((p, index) => {
       const card = document.createElement("a");
       card.className = "card";
       card.href = `/?product=${p.id}`;
       card.innerHTML = `
-        ${safeUrl(p.image_url) ? `<img src="${esc(p.image_url)}" alt="" loading="lazy">` : ""}
+        ${cardImage(p)}
         <span class="card-title">${esc(p.title)}</span>
         ${p.category ? `<span class="card-meta">${esc(p.category)}</span>` : ""}
-        <span class="card-price">${p.best_price ? "from " + money(p.best_price) : "No price yet"}</span>`;
+        <span class="card-price"><span>${p.best_price ? money(p.best_price) : "No price yet"}</span><span class="arrow" aria-hidden="true">→</span></span>`;
+      decorateCard(card, index);
       card.addEventListener("click", (event) => {
         event.preventDefault();
         openProduct(p.id);
@@ -254,6 +335,8 @@ async function loadRecent() {
 function renderProduct() {
   const { product, listings, analysis, insights, cached } = state.view;
   const best = analysis.best;
+  // No current price: fall back to the cheapest price seen in an earlier check, clearly labelled.
+  const lastSeen = best ? null : listings.filter((l) => l.price).sort((a, b) => a.price - b.price)[0];
   const meta = [product.brand, product.model_number && `Model ${product.model_number}`, product.variant, product.category]
     .filter(Boolean).map((m) => `<span>${esc(m)}</span>`).join("");
   const checked = product.last_compared_at ? new Date(product.last_compared_at) : null;
@@ -279,23 +362,28 @@ function renderProduct() {
 
     <div class="summary">
       <div class="best">
-        <div class="best-label">Best price today</div>
-        <div class="best-price">${best ? money(best.price) : "—"}</div>
-        <div class="best-where">${best ? `on ${esc(best.platform)}` : "No store price found"}</div>
+        <div class="best-label">${best ? "Best price today" : lastSeen ? "Last seen price" : "Best price today"}</div>
+        <div class="best-price${best ? "" : " is-stale"}" id="best-price">${best ? money(best.price) : lastSeen ? money(lastSeen.price) : "—"}</div>
+        <div class="best-where">${best ? `on <span class="store-chip">${esc(best.platform)}</span>`
+          : lastSeen ? `on <span class="store-chip">${esc(lastSeen.platform)}</span> in an earlier check. Re-check for today's price.`
+          : "No store price found"}</div>
         <div class="best-extra">
           <span>Stores with a price: <b>${analysis.stores_with_price}</b></span>
-          ${analysis.savings > 0 ? `<span>Save <b>${money(analysis.savings)}</b> vs the priciest store</span>` : ""}
+          ${analysis.savings > 0 ? `<span class="save">Save <b>${money(analysis.savings)}</b> vs the priciest store</span>` : ""}
           ${analysis.discount_pct ? `<span><b>${analysis.discount_pct}%</b> off MRP</span>` : ""}
         </div>
       </div>
-      <div class="verdict" data-tone="${esc(analysis.verdict.tone)}">
-        <p class="verdict-label">${esc(analysis.verdict.label)}</p>
-        <p>${esc(analysis.verdict.detail)}</p>
+      <div class="verdict" data-tone="${esc(lastSeen ? "neutral" : analysis.verdict.tone)}">
+        <p class="verdict-kicker">tolmol verdict</p>
+        <p class="verdict-label">${lastSeen ? "Prices need a refresh" : esc(analysis.verdict.label)}</p>
+        <p>${lastSeen
+          ? `No store confirmed a price in the latest check. Tap “Re-check prices” to look again; the prices below are from earlier checks.`
+          : esc(analysis.verdict.detail)}</p>
       </div>
     </div>
 
     <h2 class="section-title">Prices across stores</h2>
-    <div class="stores">${listings.length ? listings.map((l) => storeRow(l, best)).join("") : `<p class="muted">We couldn't find this product on other stores.</p>`}</div>
+    <div class="stores">${listings.length ? listings.map((l, i) => storeRow(l, best, i)).join("") : `<p class="muted">We couldn't find this product on other stores.</p>`}</div>
     <p class="muted small">“Search on store” links open that store's search for this product when we couldn't confirm the exact product page.</p>
 
     <h2 class="section-title">Price history</h2>
@@ -309,7 +397,7 @@ function renderProduct() {
       </div>
       <div>
         <h2 class="section-title" style="margin-top:0">Price drop alert</h2>
-        <div class="panel" id="alert"></div>
+        <div class="panel alert-panel" id="alert"></div>
       </div>
     </div>
     <h2 class="section-title">Specs and reviews</h2>
@@ -317,6 +405,7 @@ function renderProduct() {
   `;
 
   $("back").addEventListener("click", () => goHome());
+  if (best) countUp($("best-price"), best.price);
   const refresh = $("refresh");
   if (refresh) refresh.addEventListener("click", () => recheck(refresh));
   renderHistory(analysis);
@@ -327,7 +416,7 @@ function renderProduct() {
   }
 }
 
-function storeRow(l, best) {
+function storeRow(l, best, index = 0) {
   const isBest = best && l.current && l.platform === best.platform && l.price === best.price;
   const url = safeUrl(l.url);
   const badges = [
@@ -339,7 +428,7 @@ function storeRow(l, best) {
   ].join("");
   const sub = [l.title && l.title !== state.view.product.title ? l.title : null, l.variant_note].filter(Boolean).map(esc).join(" · ");
   return `
-    <div class="store${isBest ? " is-best" : ""}${l.current ? "" : " stale"}">
+    <div class="store${isBest ? " is-best" : ""}${l.current ? "" : " stale"}" style="--d:${Math.min(index, 10) * 60}ms">
       <div>
         <div class="store-name">${esc(l.platform)} ${badges}</div>
         ${sub ? `<div class="store-sub">${sub}</div>` : ""}
@@ -370,7 +459,11 @@ async function recheck(button) {
   } catch (err) {
     button.disabled = false;
     button.textContent = "Re-check prices";
-    alert(err.message);
+    lastAction = null;
+    showError(err.message);
+    els.home.hidden = false;
+    els.candidates.hidden = true;
+    window.scrollTo({ top: 0, behavior: "smooth" });
   }
 }
 
@@ -428,7 +521,7 @@ function renderHistory(analysis) {
       labels: chart.labels,
       datasets: platforms.map((p, i) => ({
         label: p, data: chart.series[p], borderColor: color(i), backgroundColor: color(i),
-        borderWidth: 2, pointRadius: 0, pointHoverRadius: 5, spanGaps: true, tension: 0.2,
+        borderWidth: 2.5, pointRadius: 0, pointHoverRadius: 5, spanGaps: true, tension: 0.2,
       })),
     },
     options: {
@@ -436,7 +529,10 @@ function renderHistory(analysis) {
       interaction: { mode: "index", intersect: false },
       plugins: {
         legend: { display: false },
-        tooltip: { callbacks: { label: (ctx) => `${ctx.dataset.label}: ${money(ctx.parsed.y)}` } },
+        tooltip: {
+          backgroundColor: "#F4EDE0", titleColor: "#121712", bodyColor: "#121712", padding: 12, cornerRadius: 10,
+          callbacks: { label: (ctx) => `${ctx.dataset.label}: ${money(ctx.parsed.y)}` },
+        },
       },
       scales: {
         x: { ticks: { color: ink, maxTicksLimit: 6, maxRotation: 0 }, grid: { display: false }, border: { color: grid } },
@@ -494,7 +590,7 @@ async function ask(question) {
   form.dataset.busy = "1";
   $("suggestions").hidden = true;
   addMessage("user", esc(question));
-  const pending = addMessage("assistant", `<span class="muted">Thinking… the first question about specs or reviews takes a little longer while we research the product.</span>`);
+  const pending = addMessage("assistant", `<span class="typing" aria-hidden="true"><i></i><i></i><i></i></span><span class="muted">Thinking… the first question about specs or reviews takes a little longer while we research the product.</span>`);
   try {
     const res = await api(`/api/products/${state.view.product.id}/chat`, {
       method: "POST",
@@ -505,7 +601,8 @@ async function ask(question) {
     state.chat.push({ role: "user", content: question.slice(0, 2000) }, { role: "assistant", content: String(res.answer).slice(0, 2000) });
     if (res.route !== "PRICE" && !state.view.insights.ready) refreshInsights();
   } catch (err) {
-    pending.innerHTML = `<span style="color:var(--danger)">${esc(err.message)}</span>`;
+    const { title, body } = friendlyError(err.message);
+    pending.innerHTML = `<span style="color:var(--danger)">${esc(title)}.</span> ${esc(body)}`;
   } finally {
     delete form.dataset.busy;
   }
@@ -642,6 +739,7 @@ async function checkHealth() {
 }
 
 checkHealth();
+observeReveals();
 const startId = new URLSearchParams(location.search).get("product");
 if (startId) openProduct(startId, false);
 else loadRecent();

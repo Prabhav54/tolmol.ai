@@ -7,7 +7,7 @@ from typing import Any, List, Optional, Type, TypeVar
 from pydantic import BaseModel
 
 from tolmol.config import settings
-from tolmol.errors import ProviderError
+from tolmol.errors import ProviderBusy, ProviderError
 from tolmol.logger import get_logger
 
 logger = get_logger(__name__)
@@ -36,8 +36,10 @@ def hf_client():
 def _thinking(model: str):
     from google.genai import types
 
-    # Gemini 2.x turns thinking off with a zero budget; Gemini 3+ rejects that and takes a level instead.
-    if re.match(r"gemini-[12]\.", model):
+    # Gemini 1.x/2.0 have no thinking; 2.5 turns it off with a zero budget; 3+ rejects that and takes a level.
+    if re.match(r"gemini-(1\.|2\.0)", model):
+        return None
+    if re.match(r"gemini-2\.", model):
         return types.ThinkingConfig(thinking_budget=0)
     return types.ThinkingConfig(thinking_level="low")
 
@@ -52,13 +54,44 @@ def _config(model: str, **kwargs):
     )
 
 
-def _call(model: str, contents: Any, config) -> Any:
-    try:
-        return gemini_client().models.generate_content(model=model, contents=contents, config=config)
-    except ProviderError:
-        raise
-    except Exception as exc:
-        raise ProviderError(f"Gemini request failed: {exc}") from exc
+BUSY_MESSAGE = "Our AI is getting a lot of requests right now. Please try again in a minute."
+FAILED_MESSAGE = "Our AI service had a hiccup. Please try again."
+
+
+def _is_quota_error(exc: Exception) -> bool:
+    text = str(exc)
+    return getattr(exc, "code", None) == 429 or "RESOURCE_EXHAUSTED" in text or "429" in text[:40]
+
+
+def _is_unavailable_model(exc: Exception) -> bool:
+    text = str(exc)
+    return getattr(exc, "code", None) == 404 or "NOT_FOUND" in text[:60]
+
+
+def _models(primary: str) -> List[str]:
+    fallbacks = [m.strip() for m in settings.GEMINI_FALLBACK_MODELS.split(",") if m.strip()]
+    return [primary] + [m for m in fallbacks if m != primary]
+
+
+def _call(model: str, contents: Any, config_kwargs: dict) -> Any:
+    """Calls Gemini, moving down the fallback list when a model's quota is used up."""
+    client = gemini_client()
+    last: Optional[Exception] = None
+    for candidate in _models(model):
+        try:
+            return client.models.generate_content(model=candidate, contents=contents, config=_config(candidate, **config_kwargs))
+        except Exception as exc:
+            last = exc
+            if _is_quota_error(exc):
+                logger.warning(f"Gemini quota exhausted on {candidate}; trying the next model.")
+                continue
+            if _is_unavailable_model(exc) and candidate != model:
+                logger.warning(f"Gemini model {candidate} is not available; trying the next model.")
+                continue
+            logger.error(f"Gemini request failed on {candidate}: {exc}")
+            raise ProviderError(FAILED_MESSAGE) from exc
+    logger.error(f"Gemini quota exhausted on every model: {last}")
+    raise ProviderBusy(BUSY_MESSAGE) from last
 
 
 def generate_text(prompt: str, system: Optional[str] = None, max_tokens: int = 700, temperature: float = 0.3) -> str:
@@ -75,12 +108,13 @@ def generate_text(prompt: str, system: Optional[str] = None, max_tokens: int = 7
         except ProviderError:
             raise
         except Exception as exc:
-            raise ProviderError(f"Hugging Face request failed: {exc}") from exc
+            logger.error(f"Hugging Face request failed: {exc}")
+            raise ProviderError(FAILED_MESSAGE) from exc
 
     response = _call(
         settings.GEMINI_CHAT_MODEL,
         prompt,
-        _config(settings.GEMINI_CHAT_MODEL, system_instruction=system, max_output_tokens=max_tokens, temperature=temperature),
+        dict(system_instruction=system, max_output_tokens=max_tokens, temperature=temperature),
     )
     if not response.text:
         raise ProviderError("Gemini returned an empty response.")
@@ -92,14 +126,15 @@ def generate_structured(prompt: str, schema: Type[T], contents: Any = None) -> T
     response = _call(
         settings.GEMINI_CHAT_MODEL,
         contents if contents is not None else prompt,
-        _config(settings.GEMINI_CHAT_MODEL, response_mime_type="application/json", response_schema=schema, temperature=0),
+        dict(response_mime_type="application/json", response_schema=schema, temperature=0),
     )
     if isinstance(response.parsed, schema):
         return response.parsed
     try:
         return schema.model_validate_json(response.text or "")
     except Exception as exc:
-        raise ProviderError(f"Gemini returned malformed JSON: {exc}") from exc
+        logger.error(f"Gemini returned malformed JSON: {exc}")
+        raise ProviderError(FAILED_MESSAGE) from exc
 
 
 def generate_structured_from_image(prompt: str, image: bytes, mime_type: str, schema: Type[T]) -> T:
@@ -121,7 +156,7 @@ def grounded_search(prompt: str, max_tokens: int = 4000) -> GroundedResult:
     response = _call(
         settings.GEMINI_SEARCH_MODEL,
         prompt,
-        _config(settings.GEMINI_SEARCH_MODEL, tools=[types.Tool(google_search=types.GoogleSearch())], temperature=0, max_output_tokens=max_tokens),
+        dict(tools=[types.Tool(google_search=types.GoogleSearch())], temperature=0, max_output_tokens=max_tokens),
     )
     sources = []
     candidate = (response.candidates or [None])[0]
