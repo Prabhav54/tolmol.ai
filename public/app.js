@@ -336,72 +336,97 @@ function renderProduct() {
   const { product, listings, analysis, insights, cached } = state.view;
   const best = analysis.best;
   // No current price: fall back to the cheapest price seen in an earlier check, clearly labelled.
+  const bestListing = best ? listings.find((l) => l.current && l.platform === best.platform && l.price === best.price) : null;
+  const bestUrl = bestListing ? safeUrl(bestListing.url) : null;
   const lastSeen = best ? null : listings.filter((l) => l.price).sort((a, b) => a.price - b.price)[0];
   const meta = [product.brand, product.model_number && `Model ${product.model_number}`, product.variant, product.category]
     .filter(Boolean).map((m) => `<span>${esc(m)}</span>`).join("");
   const checked = product.last_compared_at ? new Date(product.last_compared_at) : null;
 
+  const checkedText = [
+    checked ? `Prices checked ${esc(checked.toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short" }))}` : "",
+    cached ? "showing the recent comparison" : "",
+  ].filter(Boolean).join(" · ");
+
   els.product.innerHTML = `
-    <button type="button" class="back" id="back">← New search</button>
+    <nav class="crumbs" aria-label="Breadcrumb">
+      <button type="button" class="back" id="back">← Back to search</button>
+      ${product.category ? `<span aria-hidden="true">/</span><span>${esc(product.category)}</span>` : ""}
+    </nav>
+
     <div class="product-head">
-      ${safeUrl(product.image_url) ? `<img src="${esc(product.image_url)}" alt="">` : `<div class="ph" aria-hidden="true">${initial(product.title)}</div>`}
-      <div>
+      <div class="product-media">
+        ${safeUrl(product.image_url) ? `<img src="${esc(product.image_url)}" alt="">` : `<div class="ph" aria-hidden="true">${initial(product.title)}</div>`}
+      </div>
+      <div class="product-info">
         <h1 class="product-title">${esc(product.title)}</h1>
         <div class="product-meta">${meta}</div>
-        <div class="product-actions">
-          ${product.id ? `<button type="button" class="btn btn-ghost" id="refresh">Re-check prices</button>` : ""}
-          ${safeUrl(product.source_url) ? `<a class="btn btn-ghost" href="${esc(product.source_url)}" target="_blank" rel="noopener">Your link ↗</a>` : ""}
-        </div>
-        <p class="muted small" style="margin:10px 0 0">
-          ${checked ? `Prices checked ${esc(checked.toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short" }))}` : ""}
-          ${cached ? " · showing the recent comparison" : ""}
-        </p>
+        ${checkedText ? `<p class="checked">${checkedText}</p>` : ""}
       </div>
     </div>
     ${product.tracking ? "" : `<p class="note">Price history, alerts and chat are unavailable right now because the database can't be reached. Today's prices are shown below.</p>`}
 
-    <div class="summary">
-      <div class="best">
-        <div class="best-label">${best ? "Best price today" : lastSeen ? "Last seen price" : "Best price today"}</div>
-        <div class="best-price${best ? "" : " is-stale"}" id="best-price">${best ? money(best.price) : lastSeen ? money(lastSeen.price) : "—"}</div>
-        <div class="best-where">${best ? `on <span class="store-chip">${esc(best.platform)}</span>`
-          : lastSeen ? `on <span class="store-chip">${esc(lastSeen.platform)}</span> in an earlier check. Re-check for today's price.`
-          : "No store price found"}</div>
-        <div class="best-extra">
-          <span>Stores with a price: <b>${analysis.stores_with_price}</b></span>
-          ${analysis.savings > 0 ? `<span class="save">Save <b>${money(analysis.savings)}</b> vs the priciest store</span>` : ""}
-          ${analysis.discount_pct ? `<span><b>${analysis.discount_pct}%</b> off MRP</span>` : ""}
+    <div class="product-layout">
+      <aside class="product-aside">
+        <div class="best">
+          <div class="best-label">${best ? "Best price today" : lastSeen ? "Last seen price" : "Best price today"}</div>
+          <div class="best-price${best ? "" : " is-stale"}" id="best-price">${best ? money(best.price) : lastSeen ? money(lastSeen.price) : "—"}</div>
+          <div class="best-where">${best ? `at <b>${esc(best.platform)}</b>`
+            : lastSeen ? `at <b>${esc(lastSeen.platform)}</b>, from an earlier check`
+            : "No store price found"}</div>
+          <dl class="best-facts">
+            <div><dt>Stores with a price</dt><dd>${analysis.stores_with_price}</dd></div>
+            ${analysis.savings > 0 ? `<div><dt>You save</dt><dd class="pos">${money(analysis.savings)}</dd></div>` : ""}
+            ${analysis.discount_pct ? `<div><dt>Off MRP</dt><dd>${analysis.discount_pct}%</dd></div>` : ""}
+          </dl>
+          ${bestUrl ? `<a class="btn btn-primary btn-block" href="${esc(bestUrl)}" target="_blank" rel="noopener nofollow">${bestListing.link_type === "search" ? "Find it on" : "Buy on"} ${esc(best.platform)} ↗</a>` : ""}
+          <div class="best-actions">
+            ${product.id ? `<button type="button" class="btn btn-ghost" id="refresh">Re-check prices</button>` : ""}
+            ${safeUrl(product.source_url) ? `<a class="btn btn-ghost" href="${esc(product.source_url)}" target="_blank" rel="noopener">Your link ↗</a>` : ""}
+          </div>
         </div>
-      </div>
-      <div class="verdict" data-tone="${esc(lastSeen ? "neutral" : analysis.verdict.tone)}">
-        <p class="verdict-kicker">tolmol verdict</p>
-        <p class="verdict-label">${lastSeen ? "Prices need a refresh" : esc(analysis.verdict.label)}</p>
-        <p>${lastSeen
-          ? `No store confirmed a price in the latest check. Tap “Re-check prices” to look again; the prices below are from earlier checks.`
-          : esc(analysis.verdict.detail)}</p>
+
+        <div class="verdict" data-tone="${esc(lastSeen ? "neutral" : analysis.verdict.tone)}">
+          <p class="verdict-kicker">Our verdict</p>
+          <p class="verdict-label">${lastSeen ? "Prices need a refresh" : esc(analysis.verdict.label)}</p>
+          <p>${lastSeen
+            ? "No store confirmed a price in the latest check. Re-check prices to look again; the list shows prices from earlier checks."
+            : esc(analysis.verdict.detail)}</p>
+        </div>
+
+        ${product.id ? `
+        <div class="panel" id="alert-wrap">
+          <h2 class="panel-title">Price drop alert</h2>
+          <div id="alert"></div>
+        </div>` : ""}
+      </aside>
+
+      <div class="product-main">
+        <section class="block">
+          <div class="block-head">
+            <h2 class="block-title">Prices across stores</h2>
+            <span class="block-note">${listings.length} ${listings.length === 1 ? "store" : "stores"}</span>
+          </div>
+          <div class="stores">${listings.length ? listings.map((l, i) => storeRow(l, best, i)).join("") : `<p class="muted pad">We couldn't find this product on other stores.</p>`}</div>
+          <p class="footnote">“Search on store” opens that store's search results when we couldn't confirm the exact product page.</p>
+        </section>
+
+        <section class="block">
+          <div class="block-head"><h2 class="block-title">Price history</h2></div>
+          <div class="panel" id="history"></div>
+        </section>
+
+        ${product.id ? `
+        <section class="block">
+          <div class="block-head"><h2 class="block-title">Ask about this product</h2></div>
+          <div class="panel" id="chat"></div>
+        </section>
+        <section class="block">
+          <div class="block-head"><h2 class="block-title">Specs and reviews</h2></div>
+          <div id="insights"></div>
+        </section>` : ""}
       </div>
     </div>
-
-    <h2 class="section-title">Prices across stores</h2>
-    <div class="stores">${listings.length ? listings.map((l, i) => storeRow(l, best, i)).join("") : `<p class="muted">We couldn't find this product on other stores.</p>`}</div>
-    <p class="muted small">“Search on store” links open that store's search for this product when we couldn't confirm the exact product page.</p>
-
-    <h2 class="section-title">Price history</h2>
-    <div class="panel" id="history"></div>
-
-    ${product.id ? `
-    <div class="two-col" style="margin-top:48px">
-      <div>
-        <h2 class="section-title" style="margin-top:0">Ask about this product</h2>
-        <div class="panel" id="chat"></div>
-      </div>
-      <div>
-        <h2 class="section-title" style="margin-top:0">Price drop alert</h2>
-        <div class="panel alert-panel" id="alert"></div>
-      </div>
-    </div>
-    <h2 class="section-title">Specs and reviews</h2>
-    <div id="insights"></div>` : ""}
   `;
 
   $("back").addEventListener("click", () => goHome());
@@ -530,7 +555,7 @@ function renderHistory(analysis) {
       plugins: {
         legend: { display: false },
         tooltip: {
-          backgroundColor: "#F4EDE0", titleColor: "#121712", bodyColor: "#121712", padding: 12, cornerRadius: 10,
+          backgroundColor: "#111312", titleColor: "#FFFFFF", bodyColor: "#FFFFFF", padding: 10, cornerRadius: 8,
           callbacks: { label: (ctx) => `${ctx.dataset.label}: ${money(ctx.parsed.y)}` },
         },
       },
